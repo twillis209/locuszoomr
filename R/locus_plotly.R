@@ -68,6 +68,9 @@
 #' @param qtl_type_filter Character vector of Open Targets QTL types to show when
 #'   `loc` has QTL data from `link_ot()`.
 #' @param qtl_gene_filter Character vector of Open Targets QTL genes to show.
+#' @param e2g_biosample_filter Character vector of biosamples whose
+#'   enhancer-to-gene links are shown, when `loc` has links from [link_e2g()].
+#' @param e2g_min_score Enhancer-to-gene links with a lower score are not shown.
 #' @param ... Optional arguments passed to [scatter_plotly()] to control the
 #'   scatter plot.
 #' @returns A 'plotly' plotting object showing a scatter plot above gene tracks.
@@ -112,6 +115,8 @@ locus_plotly <- function(loc,
                          trait_size_by_r2 = TRUE,
                          qtl_type_filter = NULL,
                          qtl_gene_filter = NULL,
+                         e2g_biosample_filter = NULL,
+                         e2g_min_score = 0,
                          ...) {
   if (!is.null(loc2) && length(heights) == 2) {
     heights <- c(0.375, 0.375, 0.25)
@@ -133,6 +138,9 @@ locus_plotly <- function(loc,
                         gene_filter = gene_filter, tissue_filter = tissue_filter,
                         eqtl_scheme = eqtl_scheme)
     egenes <- attr(p, "eqtl_genes")
+  }
+  if (!is.null(loc$e2g_snps)) {
+    p <- e2g_mark_snps(p, loc, e2g_biosample_filter, e2g_min_score)
   }
   
   if (!is.null(loc2)) {
@@ -156,6 +164,10 @@ locus_plotly <- function(loc,
   if (!is.null(loc$OTqtl)) {
     ptr <- qtl_plotly(loc, qtl_type_filter, qtl_gene_filter)
     egenes <- attr(ptr, "eqtl_genes")
+  } else if (!is.null(loc$OTe2g)) {
+    ptr <- e2g_plotly(loc, e2g_biosample_filter, width, e2g_min_score)
+    egenes <- attr(ptr, "eqtl_genes")
+    if (missing(highlight_col)) highlight_col <- "#1F5FA8"
   } else if (!is.null(loc$LDtrait)) {
     ptr <- trait_plotly(loc, trait_filter,
                         category_filter = trait_category_filter,
@@ -185,6 +197,7 @@ locus_plotly <- function(loc,
                             titleY = TRUE, margin = c(0, 0, 0, 0.02))
     }
     attr(pp, "eqtl_genes") <- egenes
+    if (!is.null(loc$OTe2g)) pp <- e2g_hover_js(pp)
     return(remap_overlaying_yaxes(pp))
   }
   
@@ -197,6 +210,7 @@ locus_plotly <- function(loc,
   }
   
   attr(pp, "eqtl_genes") <- egenes
+  if (!is.null(loc$OTe2g)) pp <- e2g_hover_js(pp)
   pp
 }
 

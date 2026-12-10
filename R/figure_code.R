@@ -74,6 +74,20 @@ figure_code <- function(state, backend = "base") {
   if (lt == "Open Targets" && !qtl) {
     add("# no Open Targets credible sets were found for this SNP")
   }
+  # enhancers: arcs for the pinned SNP if in view; rings whenever the mode is on
+  e2g_on <- identical(s$link_type, "Enhancers")
+  e2g <- lt == "Enhancers" && !isFALSE(s$e2g_found)
+  if (e2g) add(code_call("link_e2g", list("loc"), "loc"))
+  if (lt == "Enhancers" && !e2g) {
+    add("# no Open Targets enhancer data were found for this SNP")
+  }
+  if (e2g_on) {
+    add(code_call("link_e2g_snps", c(list("loc"), code_args(
+      p_cutoff = if (!identical(s$pcutoff, 5e-8)) s$pcutoff)), "loc"))
+  }
+  e2g_args <- code_args(
+    biosample_filter = s$e2g_biosample_filter,
+    min_score = if (isTRUE(s$e2g_min_score > 0)) s$e2g_min_score)
   gcat_on <- isTRUE(s$catalog_on) && !is.null(s$gwas_catalog) && lt != "GWAS trait"
   if (gcat_on) {
     g <- s$gwas_catalog
@@ -91,7 +105,9 @@ figure_code <- function(state, backend = "base") {
 
   # one extra track: Open Targets takes the GWAS Catalog's place
   track <- NULL
-  if (qtl) {
+  if (e2g) {
+    track <- code_call("e2g_plot", c(list("loc"), e2g_args), "e2g")
+  } else if (qtl) {
     track <- code_call("qtl_plot", c(list("loc"), code_args(
       type_filter = s$qtl_type_filter, gene_filter = s$qtl_gene_filter)))
   } else if (lt == "GWAS trait" || gcat_on) {
@@ -112,7 +128,7 @@ figure_code <- function(state, backend = "base") {
   gene_args <- c(code_args(filter_gene_biotype = s$biotype),
                  list(maxrows = code_value(s$maxrows)))
   overlay <- lt == "eQTL"
-  if (is.null(track) && !isTRUE(s$man2) && !overlay) {
+  if (is.null(track) && !isTRUE(s$man2) && !overlay && !e2g_on) {
     padd(code_call("locus_plot", c(list("loc"), gene_args, code_args(
       pcutoff = pcut, eqtl_gene = s$eqtl_gene, beta = s$beta))))
   } else {
@@ -133,9 +149,17 @@ figure_code <- function(state, backend = "base") {
           beta = if (length(s$beta) >= i) s$beta[i]),
           r2_min = if (s$r2_min > 0) s$r2_min, ylab)))
       }
+      if (e2g_on && i == 1) padd(code_call("e2g_rings", c(list("loc"), e2g_args)))
     }
     if (!is.null(track)) padd(track)
-    padd(code_call("genetracks", c(list("loc"), gene_args)), "par(oldpar)")
+    if (e2g && !is.null(s$biotype)) {
+      padd(sprintf(paste0("e2g <- e2g[e2g$gene %%in%% loc$TX$gene_name[",
+                          "loc$TX$gene_biotype %%in%% %s], ]"),
+                   code_value(s$biotype)))
+    }
+    # genes linked to the enhancer take the colours of their arcs
+    hl <- if (e2g) list(highlight = "e2g$gene", highlight_col = "e2g$col")
+    padd(code_call("genetracks", c(list("loc"), gene_args, hl)), "par(oldpar)")
   }
 
   notes <- character(0)

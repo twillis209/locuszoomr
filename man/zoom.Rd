@@ -132,4 +132,13 @@ request takes around 5-10 secs. 'Get LD' pins the current index SNP as the
 reference variant and colours points by r^2 with it. The reference stays
 pinned while you pan and zoom, so the colouring keeps its meaning and repeat
 queries are served from the \code{memoise} cache rather than the API.
+
+The 'Enhancers' button shows enhancer-to-gene (E2G) predictions from the
+Open Targets Platform for the index SNP: arcs run from the enhancer
+containing it to the genes it is predicted to regulate, coloured by E2G
+score (see \code{\link[=link_e2g]{link_e2g()}}). While it is on, significant SNPs in view that sit
+in enhancers are ringed, and clicking one shows its links instead (see
+\code{\link[=link_e2g_snps]{link_e2g_snps()}}). The biosamples used and a minimum score are set in the
+Settings dropdown. The code button gives a static version using
+\code{\link[=e2g_plot]{e2g_plot()}} and \code{\link[=e2g_rings]{e2g_rings()}}.
 }

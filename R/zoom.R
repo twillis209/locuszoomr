@@ -16,6 +16,15 @@
 #' reference variant and colours points by r^2 with it. The reference stays
 #' pinned while you pan and zoom, so the colouring keeps its meaning and repeat
 #' queries are served from the `memoise` cache rather than the API.
+#'
+#' The 'Enhancers' button shows enhancer-to-gene (E2G) predictions from the
+#' Open Targets Platform for the index SNP: arcs run from the enhancer
+#' containing it to the genes it is predicted to regulate, coloured by E2G
+#' score (see [link_e2g()]). While it is on, significant SNPs in view that sit
+#' in enhancers are ringed, and clicking one shows its links instead (see
+#' [link_e2g_snps()]). The biosamples used and a minimum score are set in the
+#' Settings dropdown. The code button gives a static version using
+#' [e2g_plot()] and [e2g_rings()].
 #' @param data Dataframe of GWAS results with columns for chromosome, position,
 #'   p value and SNP rs IDs. Data.tables are coerced to dataframe.
 #' @param data2 Optional 2nd dataframe of GWAS results for comparison.
@@ -238,7 +247,8 @@ zoom <- function(data, ens_db,
       }")),
       (if (!is.null(gwas_catalog)) {
         tags$style(HTML("
-      #ui_link_traits:not(:empty), #ui_link_qtl:not(:empty), #ui_link_genes:not(:empty) {
+      #ui_link_traits:not(:empty), #ui_link_qtl:not(:empty), #ui_link_genes:not(:empty),
+      #ui_link_e2g:not(:empty) {
         border-top: 1px solid #ddd; margin-top: 8px; padding-top: 4px; }"))
       })
     ),
@@ -334,6 +344,8 @@ zoom <- function(data, ens_db,
                           actionButton("trait_get", "GWAS trait")
                         }),
                         actionButton("ot_get", "Open Targets"),
+                        # blur so the button doesn't stay grey (focused) afterwards
+                        actionButton("e2g_get", "Enhancers", onclick = "this.blur()"),
                         actionButton("ld_clear", "Clear")
                  ),
                  column(3,
@@ -375,6 +387,7 @@ zoom <- function(data, ens_db,
                           (if (show_ld) {
                             uiOutput("ui_link_qtl")
                           }),
+                          uiOutput("ui_link_e2g"),
                           (if (show_eqtl) {
                             uiOutput("ui_link_genes")
                           }),
@@ -697,9 +710,9 @@ zoom <- function(data, ens_db,
     cur_index <- reactiveVal(NULL)
     link_eqtl <- reactiveValues(genes = NULL, tissues = NULL, traits = NULL,
                                 categories = NULL, qtl_types = NULL,
-                                qtl_genes = NULL)
+                                qtl_genes = NULL, e2g_biosamples = NULL)
     link_data <- reactiveValues(LDtrait = NULL, trait_category = NULL,
-                                LDexp = NULL, OTqtl = NULL)
+                                LDexp = NULL, OTqtl = NULL, OTe2g = NULL)
     save_plotly <- reactiveValues(p = NULL)
     
     output$locus <- renderPlotly({
@@ -875,10 +888,44 @@ zoom <- function(data, ens_db,
         link_eqtl$qtl_types <- NULL
         link_eqtl$qtl_genes <- NULL
       }
+
+      # retrieve Open Targets enhancer-to-gene links
+      if (identical(link_type(), "Enhancers") && !is.null(pin) &&
+          (pin %in% loc1$data[, labs[1]] || (man2 && pin %in% loc2$data[, labs[2]]))) {
+        loc1$index_snp <- pin
+        ld_msg <- NULL
+        loc1b <- try(link_e2g(loc1))
+        if (inherits(loc1b, "try-error")) {
+          ld_msg <- attr(loc1b, "condition")$message
+        } else loc1 <- loc1b
+        removeNotification("ld_busy")
+        if (is.null(loc1$OTe2g)) {
+          showNotification(
+            paste0("No Open Targets enhancer data for ", pin,
+                   if (is.null(ld_msg)) " - not in Open Targets" else paste0(" - ", ld_msg)),
+            type = "warning", duration = 10)
+        }
+      }
+      # ring the significant SNPs in view that sit in enhancers
+      if (identical(link_type(), "Enhancers")) {
+        loc1b <- try(link_e2g_snps(loc1, if (is.null(pcutoff)) 5e-08 else pcutoff))
+        if (inherits(loc1b, "try-error")) {
+          showNotification(paste("Enhancer check failed -",
+                                 attr(loc1b, "condition")$message),
+                           type = "warning", duration = 10)
+        } else loc1 <- loc1b
+        # biosample choices grow over the session, so a filter survives moving
+        bios <- sort(unique(c(isolate(link_eqtl$e2g_biosamples),
+                              loc1$OTe2g$biosample, loc1$e2g_snps$biosample)))
+        if (!identical(bios, isolate(link_eqtl$e2g_biosamples))) {
+          link_eqtl$e2g_biosamples <- bios
+        }
+      }
       link_data$LDtrait <- loc1$LDtrait
       link_data$trait_category <- loc1$trait_category
       link_data$LDexp <- loc1$LDexp
       link_data$OTqtl <- loc1$OTqtl
+      link_data$OTe2g <- loc1$OTe2g
       
       isolate(width <- loc_width())
       isolate(biotype <- input_biotype())
@@ -907,7 +954,9 @@ zoom <- function(data, ens_db,
                    trait_size_by_r2 = is.null(gwas_catalog),
                    trait_collapse = !isFALSE(input$trait_collapse),
                    qtl_type_filter = qtl_type_filter(),
-                   qtl_gene_filter = qtl_gene_filter())
+                   qtl_gene_filter = qtl_gene_filter(),
+                   e2g_biosample_filter = e2g_biosample_filter(),
+                   e2g_min_score = e2g_min_score())
       ntrace(length(p$x$data) -2)
       save_plotly$p <- p
       p
@@ -997,6 +1046,41 @@ zoom <- function(data, ens_db,
       ))
     })
     
+    output$ui_link_e2g <- renderUI({
+      req(identical(link_type(), "Enhancers"),
+          length(link_eqtl$e2g_biosamples) > 0)
+      bset <- link_eqtl$e2g_biosamples
+      f <- isolate(e2g_biosample_filter())
+      fluidRow(column(12,
+        shinyWidgets::pickerInput("e2g_biosample_filter",
+                                  h5("Select enhancer biosamples"),
+                                  choices = bset,
+                                  selected = if (is.null(f)) bset else intersect(f, bset),
+                                  multiple = TRUE,
+                                  options = shinyWidgets::pickerOptions(
+                                    actionsBox = TRUE, liveSearch = TRUE,
+                                    selectedTextFormat = 'count > 1')),
+        shiny::sliderInput("e2g_min_score", h5("Minimum E2G score"),
+                           min = 0, max = 1, step = 0.05,
+                           value = isolate(e2g_min_score()))
+      ))
+    })
+
+    # Clear drops the enhancer filters
+    observeEvent(input$ld_clear, {
+      e2g_biosample_filter(NULL)
+      e2g_min_score(0)
+    })
+
+    # turning the local Catalog track on clears enhancer links, as for OT QTL
+    observeEvent(input$gwas_catalog, {
+      req(input$gwas_catalog)
+      if (identical(link_type(), "Enhancers")) {
+        link_snp(NULL)
+        link_type(NULL)
+      }
+    })
+
     # if local Catalog track is off and then toggled on, removes OT if present 
     has_OT <- reactive({identical(link_type(), "Open Targets")}) 
     
@@ -1014,6 +1098,22 @@ zoom <- function(data, ens_db,
     trait_category_filter <- reactiveVal(NULL)
     qtl_type_filter <- reactiveVal(NULL)
     qtl_gene_filter <- reactiveVal(NULL)
+    e2g_biosample_filter <- reactiveVal(NULL)
+    e2g_min_score <- reactiveVal(0)
+    deb_e2g_score <- reactive({input$e2g_min_score}) %>% debounce(500)
+    observeEvent(deb_e2g_score(), e2g_min_score(deb_e2g_score()))
+    deb_e2g_filter <- reactive({input$e2g_biosample_filter}) %>% debounce(500)
+
+    observeEvent(deb_e2g_filter(), {
+      i <- deb_e2g_filter()
+      bset <- link_eqtl$e2g_biosamples
+      req(bset)
+      if (is.null(i)) {
+        e2g_biosample_filter(character(0))
+      } else if (!identical(i, bset)) {
+        e2g_biosample_filter(i)
+      } else e2g_biosample_filter(NULL)
+    }, ignoreNULL = FALSE)
     
     deb_gene_filter <- reactive({input$eqtl_gene_filter}) %>% debounce(500)
     deb_tissue_filter <- reactive({input$eqtl_tissue_filter}) %>% debounce(500)
@@ -1512,6 +1612,20 @@ zoom <- function(data, ens_db,
       link_type("Open Targets")
     })
     
+    # retrieve Open Targets enhancer-to-gene links
+    observeEvent(input$e2g_get, {
+      snp <- cur_index()
+      if (is.null(snp) || is.na(snp)) {
+        showNotification("No index SNP in view", type = "warning")
+        return()
+      }
+      showNotification("Fetching Open Targets enhancer links",
+                       id = "ld_busy", duration = NULL)
+      link_snp(NULL)  # so a repeat press re-renders
+      link_snp(snp)
+      link_type("Enhancers")
+    })
+
     # inline conditional UI
     output$save_ui <- renderUI({
       req(coords$chr)
@@ -1576,7 +1690,10 @@ zoom <- function(data, ens_db,
            eqtl_gene_filter = eqtl_gene_filter(),
            eqtl_tissue_filter = eqtl_tissue_filter(),
            qtl_type_filter = qtl_type_filter(),
-           qtl_gene_filter = qtl_gene_filter())
+           qtl_gene_filter = qtl_gene_filter(),
+           e2g_found = !is.null(link_data$OTe2g),
+           e2g_biosample_filter = e2g_biosample_filter(),
+           e2g_min_score = e2g_min_score())
     })
     
     observeEvent(input$fig_code, {

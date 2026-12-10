@@ -36,6 +36,8 @@ locus_plotly(
   trait_size_by_r2 = TRUE,
   qtl_type_filter = NULL,
   qtl_gene_filter = NULL,
+  e2g_biosample_filter = NULL,
+  e2g_min_score = 0,
   ...
 )
 }
@@ -129,6 +131,11 @@ r^2. See \code{\link[=trait_plotly]{trait_plotly()}}.}
 \code{loc} has QTL data from \code{link_ot()}.}
 
 \item{qtl_gene_filter}{Character vector of Open Targets QTL genes to show.}
+
+\item{e2g_biosample_filter}{Character vector of biosamples whose
+enhancer-to-gene links are shown, when \code{loc} has links from \code{\link[=link_e2g]{link_e2g()}}.}
+
+\item{e2g_min_score}{Enhancer-to-gene links with a lower score are not shown.}
 
 \item{...}{Optional arguments passed to \code{\link[=scatter_plotly]{scatter_plotly()}} to control the
 scatter plot.}
