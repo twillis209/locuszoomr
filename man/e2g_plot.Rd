@@ -69,5 +69,5 @@ par(oldpar)
 }
 }
 \seealso{
-\code{\link[=link_e2g]{link_e2g()}} \code{\link[=e2g_rings]{e2g_rings()}} \code{\link[=set_layers]{set_layers()}}
+\code{\link[=link_e2g]{link_e2g()}} \code{\link[=e2g_rings]{e2g_rings()}} \code{\link[=download_e2g]{download_e2g()}} \code{\link[=set_layers]{set_layers()}}
 }

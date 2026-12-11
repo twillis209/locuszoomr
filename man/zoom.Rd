@@ -140,5 +140,7 @@ score (see \code{\link[=link_e2g]{link_e2g()}}). While it is on, significant SNP
 in enhancers are ringed, and clicking one shows its links instead (see
 \code{\link[=link_e2g_snps]{link_e2g_snps()}}). The biosamples used and a minimum score are set in the
 Settings dropdown. The code button gives a static version using
-\code{\link[=e2g_plot]{e2g_plot()}} and \code{\link[=e2g_rings]{e2g_rings()}}.
+\code{\link[=e2g_plot]{e2g_plot()}} and \code{\link[=e2g_rings]{e2g_rings()}}. After \code{\link[=download_e2g]{download_e2g()}}, GRCh38 loci are
+looked up in the saved files, with no requests to Open Targets and with every
+significant SNP in view checked.
 }

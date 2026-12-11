@@ -198,6 +198,17 @@ biosample picker, for example to keep only brain tissues, and a minimum E2G
 score; both apply to the arcs and the rings. These are published predictions
 shown as they are; nothing is fitted in the app.
 
+By default, links are requested from Open Targets and only the 300 most
+significant SNPs in view are checked. For GRCh38 data, the predictions can
+instead be downloaded once (about 1.7 GB, saved as about 140 MB):
+
+```{r eval = FALSE}
+download_e2g()
+```
+
+After this, `link_e2g()`, `link_e2g_snps()` and the app look links up in the
+saved files, which needs no connection and checks every significant SNP.
+
 The same can be drawn outside the app:
 
 ```{r eval = FALSE}

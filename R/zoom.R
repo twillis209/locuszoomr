@@ -24,7 +24,9 @@
 #' in enhancers are ringed, and clicking one shows its links instead (see
 #' [link_e2g_snps()]). The biosamples used and a minimum score are set in the
 #' Settings dropdown. The code button gives a static version using
-#' [e2g_plot()] and [e2g_rings()].
+#' [e2g_plot()] and [e2g_rings()]. After [download_e2g()], GRCh38 loci are
+#' looked up in the saved files, with no requests to Open Targets and with every
+#' significant SNP in view checked.
 #' @param data Dataframe of GWAS results with columns for chromosome, position,
 #'   p value and SNP rs IDs. Data.tables are coerced to dataframe.
 #' @param data2 Optional 2nd dataframe of GWAS results for comparison.
